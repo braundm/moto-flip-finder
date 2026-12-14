@@ -1,0 +1,6 @@
+{
+  "name":"motoredge","private":true,"version":"1.1.0",
+  "scripts":{"build":"tsc --noEmit && vite build","dev":"vite --port 1420 --strictPort","tauri":"tauri"},
+  "dependencies":{"react":"^19.2.0","react-dom":"^19.2.0","@tauri-apps/api":"^2.9.0","@tauri-apps/plugin-opener":"^2.5.0"},
+  "devDependencies":{"@tauri-apps/cli":"^2.9.0","@types/react":"^19","@types/react-dom":"^19","typescript":"^5.9.3","vite":"^7.3.0"}
+}

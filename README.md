@@ -1,4 +1,48 @@
-# moto-flip-finder
+# MotorEdge
+
+Windows desktop app for comparing car and motorcycle listings and planning repairs.
+React and TypeScript run inside Tauri 2. A bundled Python process exchanges JSON
+over standard input and output and stores data in a per-user SQLite database.
+
+## Windows quick start
+
+Run `./build-windows.ps1` from PowerShell with Python 3.11+, Node 24, Rust
+1.94+, WebView2, MSVC C++ build tools and the Windows SDK installed.
+Keep both executables in `portable/` together. Launch `MotorEdge.exe`.
+The portable build includes the Python reader. Training uses the separate Python
+environment described below. Local state is in `%LOCALAPPDATA%/MotorEdge/listings.sqlite3`.
+
+Select a source and click **Pobierz**. An empty address uses the default search.
+Paste a filtered results URL from the same portal for another search. The city
+and price inputs filter saved rows locally and default to Kraków and PLN 30,000.
+Clear those filters if the imported rows are outside the city or above the limit.
+
+| Source | Supported workflow | Limits |
+|---|---|---|
+| OLX cars and motorcycles | Search cards, price, location, thumbnail when present, individual seller description | 1–5 pages per request. Some cards link to OTOMOTO. |
+| OTOMOTO cars | Search cards and on-demand description | Layout-dependent. Listings are asking prices. |
+| [KRK](https://licytacje.komornik.pl/) | Vehicle cards on the public movable-property results page, dates and starting bids | One results page at a time, Małopolskie by default. Check the deposit and full notice before bidding. |
+| [KAS](https://elicytacje.mf.gov.pl/auction/) | Open a notice, copy its address and full visible text (Ctrl+A, Ctrl+C) into **KAS**, then click **Importuj** | Manual import. Direct HTTP returned a protection page during testing. The aggregator AukcjeSkarbowe returned HTTP 403. No PDF parsing. |
+
+Use the portals in accordance with their terms. No login, bidding or background
+polling is performed. A listing remains saved after expiry. Open its source to
+confirm availability. The damage filter uses keyword matches on downloaded text,
+including negations. A match does not establish a fault. Fetch the description
+for an individual card before assessing the work.
+
+Enter an expected resale price and expenses, then save the plan. Profit excludes
+tax and labour. ROI uses purchase plus all entered costs. The app does not infer a
+car's resale price from an auction estimate. **Wczytaj wyceny moto** opens the
+predictions JSON from the existing motorcycle model.
+
+## CLI
+
+After installing the Python package, run `motoredge scan --source OLX --pages 2`,
+`motoredge scan --source KRK`, `motoredge list`, or
+`motoredge kas --url "NOTICE_URL" --file notice.txt`. For tests install pytest
+and run `python -m pytest -q`. Run `npm ci` and `npm run build` for the frontend.
+
+## Motorcycle pipeline (legacy CLI)
 
 `moto-flip-finder` is a machine-learning oriented Python project for scraping motorcycle listings from OLX, building a clean tabular dataset, estimating fair prices, and exporting ranked HTML reports with links and photos.
 

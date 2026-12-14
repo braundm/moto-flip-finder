@@ -211,3 +211,10 @@ data/ready/
 data/processed/*.json
 data/models/
 *.html
+
+node_modules/
+!index.html
+src-tauri/gen/
+*.sqlite3
+portable/
+
