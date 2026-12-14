@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from motoredge.sources import DEFECT, SOURCES, description, kas, scan, row
+from motoredge.sources import DEFECT, SOURCES, description, kas, scan_page, row
 
 
 def connect(path=None):
@@ -75,6 +75,8 @@ def import_predictions(content):
 def command(db, req):
     action = req["action"]
     message = ""
+    scanned = None
+    next_page = None
     if action == "save":
         with db:
             db.execute("UPDATE offers SET plan=? WHERE url=?", (json.dumps(req["plan"]), req["url"]))
@@ -83,16 +85,36 @@ def command(db, req):
         source = req["source"]
         url = req.get("url") or SOURCES[source]
         data = {}
-        for page in range(1, min(5, max(1, int(req.get("pages", 1)))) + 1):
+        all_pages = req.get("pages") == "all"
+        limit = 50 if all_pages else min(5, max(1, int(req.get("pages", 1))))
+        warning = ""
+        completed = 0
+        first = max(1, int(req.get("start_page", 1)))
+        last = first + limit - 1
+        for page in range(first, last + 1):
             if page > 1:
                 time.sleep(1.5)
-            batch = scan(source, url, page)
+            try:
+                batch, more = scan_page(source, url, page)
+            except (OSError, ValueError) as exc:
+                if not completed:
+                    raise
+                warning = f" Wyniki częściowe: strona {page} niedostępna ({exc})."
+                break
             before = len(data)
             data.update((r["url"], r) for r in batch)
-            if source == "KRK" or len(data) == before:
+            completed += 1
+            if not more:
                 break
+            if len(data) == before:
+                warning = " Wyniki częściowe: portal powtórzył stronę."
+                break
+            if page == last:
+                next_page = page + 1
+                warning = " Portal ma więcej stron."
         remember(db, data.values())
-        message = f"{source} · odczytano {len(data)} ofert przed filtrami"
+        scanned = list(data)
+        message = f"Pobrano {len(data)} ofert z {completed} str." + warning
     elif action == "description":
         key = req["url"]
         record = json.loads(db.execute("SELECT payload FROM offers WHERE url=?", (key,)).fetchone()[0])
@@ -108,7 +130,7 @@ def command(db, req):
         message = "Wczytano wyceny motocykli"
     elif action != "list":
         raise ValueError("Nieznana komenda")
-    return {"rows": report(db), "sources": SOURCES, "message": message}
+    return {"rows": report(db), "sources": SOURCES, "message": message, "scanned": scanned, "next_page": next_page}
 
 
 def main():

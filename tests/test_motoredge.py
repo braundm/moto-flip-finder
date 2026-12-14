@@ -86,3 +86,48 @@ def test_import_moto():
              "listed_price_pln":8400, "predicted_price_pln":9300}]
     item, = engine.import_predictions(json.dumps(data))
     assert item["estimate"] == 9300 and item["price"] == 8400
+
+
+def test_market_search_paths():
+    assert sources.search_url("OLX", "https://www.olx.pl/motoryzacja/samochody/")
+    assert sources.search_url("OTOMOTO_MOTO", "https://www.otomoto.pl/motocykle-i-quady/krakow")
+    for url in ["https://www.olx.pl/motoryzacja/motocykle-skutery/krakow/",
+                "https://www.otomoto.pl/osobowe/krakow",
+                "https://www.olx.pl/d/oferta/id"]:
+        with pytest.raises(ValueError):
+            sources.search_url("OLX", url)
+
+
+def test_pagination_keeps_cards_and_follows_both_sites(monkeypatch):
+    first = ("https://www.olx.pl/motoryzacja/samochody/krakow/"
+             "?search%5Bfilter_float_price%3Ato%5D=15000")
+    second = first + "&page=2"
+    page1 = """<div data-testid="l-card"><a href="/d/oferta/native"><h4>Honda</h4></a>
+    <p data-testid="ad-price">7 800 PLN</p></div>
+    <a data-testid="pagination-forward" href="?page=2">2</a>"""
+    page2 = """<div data-testid="l-card"><a href="https://www.otomoto.pl/osobowe/oferta/syndicated"><h4>Lexus</h4></a>
+    <p data-testid="ad-price">12 800 PLN</p></div>"""
+    monkeypatch.setattr(sources, "fetch", {first: page1, second: page2}.__getitem__)
+    monkeypatch.setattr(engine.time, "sleep", lambda _: None)
+    response = engine.command(engine.connect(":memory:"), dict(action="scan", source="OLX", url=first, pages="all"))
+    assert len(response["scanned"]) == 2 and response["next_page"] is None
+    assert {r["publisher"] for r in response["rows"]} == {"OLX", "OTOMOTO"}
+    monkeypatch.setattr(sources, "fetch", lambda _: """
+    <article data-id="12"><h2><a href="/motocykle-i-quady/oferta/test">Honda</a></h2>
+    <p data-testid="ad-price">8000 PLN</p></article>
+    <button aria-current="true">1</button><button aria-current="false">2</button>""")
+    rows, more = sources.scan_page("OTOMOTO_MOTO", sources.SOURCES["OTOMOTO_MOTO"])
+    assert more and len(rows) == 1
+
+
+def test_partial_results_are_saved(monkeypatch):
+    doc = """<div data-testid="l-card"><a href="/d/oferta/one"><h4>Honda</h4></a>
+    <p data-testid="ad-price">100 PLN</p></div><a href="?page=2">2</a>"""
+    def fetch(url):
+        if "page=2" in url:
+            raise TimeoutError("timeout")
+        return doc
+    monkeypatch.setattr(sources, "fetch", fetch)
+    monkeypatch.setattr(engine.time, "sleep", lambda _: None)
+    response = engine.command(engine.connect(":memory:"), dict(action="scan", source="OLX", pages="all"))
+    assert len(response["rows"]) == 1 and "wyniki częściowe" in response["message"].lower()

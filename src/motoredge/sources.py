@@ -1,6 +1,6 @@
 """Adapters for public listing cards. No private APIs, cookies or logins."""
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 from bs4 import BeautifulSoup
@@ -10,6 +10,7 @@ SOURCES = {
     "OLX": "https://www.olx.pl/motoryzacja/samochody/krakow/",
     "Moto": "https://www.olx.pl/motoryzacja/motocykle-skutery/krakow/",
     "OTOMOTO": "https://www.otomoto.pl/osobowe/krakow",
+    "OTOMOTO_MOTO": "https://www.otomoto.pl/motocykle-i-quady/krakow",
     "KRK": "https://licytacje.komornik.pl/wyszukiwarka-licytacji?mainCategory=MOVABLE&province=ma%C5%82opolskie",
     "KAS": "https://elicytacje.mf.gov.pl/auction/",
 }
@@ -69,7 +70,7 @@ def row(source, url, title, price, location, detail, **extra):
 def market(html, source, url):
     soup = BeautifulSoup(html, "html.parser")
     olx = source in ("OLX", "Moto")
-    cards = soup.select('[data-testid="l-card"]' if olx else "section")
+    cards = (soup.select('[data-testid="l-card"]') if olx else soup.select("article[data-id], article[data-testid]") or soup.select("section"))
     for card in cards:
         a = card.select_one('a[href*="/oferta/"]')
         title = card.select_one("h4,h6,h3,h2")
@@ -86,13 +87,15 @@ def market(html, source, url):
             price = amount(price.get_text(" ")) if price else None
         else:
             location = next((p.text for p in card.select("p") if re.search(r" \([^)]+\)$", p.text.strip())), "")
-            price = amount(text.split("ad link")[-1].strip())
+            price_node = card.select_one('[data-testid="ad-price"], [data-testid="price"]')
+            price = amount(price_node.get_text(" ", strip=True)) if price_node else amount(text.split("ad link")[-1].strip())
             if "ad link" in text:
                 price = amount(re.sub(r"^(?:19|20)\d{2} (?=\d)", "", text.split("ad link")[-1].strip()))
         if price:
             image = card.select_one('img[src*=".olxcdn.com/"],img[src*=".olxcdn.com:443/"]')
             yield row(source, link, title.get_text(" "), price, location, text,
-                      image=image["src"] if image else "")
+                      image=image["src"] if image else "",
+                      publisher="OTOMOTO" if urlsplit(link).netloc == "www.otomoto.pl" else "OLX")
 
 
 def bailiffs(html):
@@ -130,14 +133,59 @@ def kas(url, content):
                kind="Licytacja" if field("Cena wywołania") else "Wolna ręka")
 
 
-def scan(source, url, page=1):
-    if source not in SOURCES or source == "KAS" or not url.startswith(SOURCES[source].split("krakow")[0].split("?")[0]):
-        raise ValueError("Użyj linku do wyników wybranego portalu")
+SEARCH_PATHS = {
+    "OLX": "/motoryzacja/samochody",
+    "Moto": "/motoryzacja/motocykle-skutery",
+    "OTOMOTO": "/osobowe",
+    "OTOMOTO_MOTO": "/motocykle-i-quady",
+}
+
+
+def search_url(source, url):
+    target = urlsplit(verified(url))
+    if source == "KRK" and target.netloc == "licytacje.komornik.pl" and target.path == "/wyszukiwarka-licytacji":
+        return url
+    base = SEARCH_PATHS.get(source)
+    if base and target.netloc == urlsplit(SOURCES[source]).netloc:
+        suffix = target.path.rstrip("/")
+        if suffix == base or (suffix.startswith(base + "/") and
+                              re.fullmatch(r"[a-z0-9-]+(?:/q-[a-z0-9-]+)?", suffix[len(base)+1:])):
+            return url
+    raise ValueError("Użyj linku do wyników wybranej kategorii i portalu.")
+
+
+def scan_page(source, url, page=1):
+    url = search_url(source, url)
     if page > 1:
         url = build_search_page_url(url, page)
     html = fetch(url)
     rows = bailiffs(html) if source == "KRK" else market(html, source, url)
     found = {r["url"]: r for r in rows}
-    if not found:
-        raise ValueError("Brak kart pojazdów lub zmienił się układ strony. Sprawdź źródło.")
-    return list(found.values())
+    soup = BeautifulSoup(html, "html.parser")
+    if not found and not re.search(
+            r"brak (?:ogłoszeń|wyników)|nie znaleziono (?:ogłoszeń|wyników)|0\s+ogłoszeń",
+            soup.get_text(" ", strip=True), re.I):
+        raise ValueError("Nie udało się odczytać kart ogłoszeń. Otwórz wyniki w portalu.")
+    more = False
+    if source != "KRK":
+        for tag in soup.select('a[href], button[data-testid], button[aria-current]'):
+            if tag.has_attr("disabled") or tag.get("aria-disabled") == "true":
+                continue
+            if (tag.get("data-testid") in {"pagination-forward", "pagination-next"} or
+                    "next" in tag.get("rel", []) or
+                    re.search(r"^następna strona$|next page|go to next", tag.get("aria-label", ""), re.I)):
+                more = True
+                break
+            if (source.startswith("OTOMOTO") and tag.name == "button" and
+                    tag.get("aria-current") == "false" and tag.get_text(strip=True).isdecimal() and
+                    int(tag.get_text(strip=True)) > page):
+                more = True
+                break
+            if tag.get("href"):
+                link = urlsplit(urljoin(url, tag["href"]))
+                if link.netloc == urlsplit(url).netloc and link.path.rstrip("/") == urlsplit(url).path.rstrip("/"):
+                    n = parse_qs(link.query).get("page", ["0"])[0]
+                    if n.isdecimal() and int(n) > page:
+                        more = True
+                        break
+    return list(found.values()), more

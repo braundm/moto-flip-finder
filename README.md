@@ -12,15 +12,23 @@ Keep both executables in `portable/` together. Launch `MotorEdge.exe`.
 The portable build includes the Python reader. Training uses the separate Python
 environment described below. Local state is in `%LOCALAPPDATA%/MotorEdge/listings.sqlite3`.
 
-Select a source and click **Pobierz**. An empty address uses the default search.
-Paste a filtered results URL from the same portal for another search. The city
-and price inputs filter saved rows locally and default to Kraków and PLN 30,000.
-Clear those filters if the imported rows are outside the city or above the limit.
+Choose **OLX** or **OTOMOTO**, then **Samochody** (cars) or **Motocykle**
+(motorcycles) and a city. The city defaults to Kraków; leave it blank for
+all Poland. Model and both price bounds are optional. **Pobierz** reads the
+results; **Otwórz wyniki** opens the generated search in your browser. You
+don't need to paste a URL. For OLX the model becomes part of the link; for
+OTOMOTO it filters the downloaded listings inside MotorEdge.
+
+Pagination follows the public results until the last page or a limit, with a
+short pause between requests. A batch can read up to 50 pages. **Pobierz kolejne
+strony** continues without dropping earlier results. MotorEdge reports interrupted
+scans and doesn't guarantee access to every listing. Only readable cards with a
+price are saved; neither portal is a complete copy of the other.
 
 | Source | Supported workflow | Limits |
 |---|---|---|
-| OLX cars and motorcycles | Search cards, price, location, thumbnail when present, individual seller description | 1–5 pages per request. Some cards link to OTOMOTO. |
-| OTOMOTO cars | Search cards and on-demand description | Layout-dependent. Listings are asking prices. |
+| OLX cars and motorcycles | Search cards, price, location, thumbnail when present, individual seller description | Results can include links to individual OTOMOTO listings. |
+| OTOMOTO cars and motorcycles | Search cards, price, location and on-demand description | Model is a local filter. Listings are asking prices. |
 | [KRK](https://licytacje.komornik.pl/) | Vehicle cards on the public movable-property results page, dates and starting bids | One results page at a time, Małopolskie by default. Check the deposit and full notice before bidding. |
 | [KAS](https://elicytacje.mf.gov.pl/auction/) | Open a notice, copy its address and full visible text (Ctrl+A, Ctrl+C) into **KAS**, then click **Importuj** | Manual import. Direct HTTP returned a protection page during testing. The aggregator AukcjeSkarbowe returned HTTP 403. No PDF parsing. |
 
@@ -37,7 +45,7 @@ predictions JSON from the existing motorcycle model.
 
 ## CLI
 
-After installing the Python package, run `motoredge scan --source OLX --pages 2`,
+After installing the Python package, run `motoredge scan --source OLX --pages all`,
 `motoredge scan --source KRK`, `motoredge list`, or
 `motoredge kas --url "NOTICE_URL" --file notice.txt`. For tests install pytest
 and run `python -m pytest -q`. Run `npm ci` and `npm run build` for the frontend.

@@ -7,9 +7,9 @@ from motoredge.engine import command, connect
 def main():
     parser = argparse.ArgumentParser(prog="motoredge")
     parser.add_argument("action", choices=["scan", "list", "kas", "predictions"])
-    parser.add_argument("--source", choices=["OLX", "OTOMOTO", "KRK", "Moto"], default="OLX")
+    parser.add_argument("--source", choices=["OLX", "OTOMOTO", "OTOMOTO_MOTO", "KRK", "Moto"], default="OLX")
     parser.add_argument("--url", default="")
-    parser.add_argument("--pages", type=int, choices=range(1, 6), default=1)
+    parser.add_argument("--pages", choices=["1", "2", "3", "4", "5", "all"], default="1")
     parser.add_argument("--file", type=Path)
     args = vars(parser.parse_args())
     if args["action"] in ("kas", "predictions"):

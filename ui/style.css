@@ -48,3 +48,8 @@ summary{color:#d8e0e7}
 .profit strong{display:block;font-size:28px;margin:3px 0}
 .profit .loss{color:#ff9789}
 .empty{margin-top:12px;padding:40px;text-align:center}
+
+.search-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(143px,1fr));align-items:end;gap:10px}
+.search-fields label{min-width:0}
+.search-fields label input,.search-fields label select{display:block;width:100%;margin-top:4px;color:#eef3f6}
+.search-fields button{justify-self:stretch}
